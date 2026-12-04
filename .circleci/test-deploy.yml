@@ -14,14 +14,21 @@ jobs:
   command-tests:
     docker:
       - image: dokku/ci-docker-image:0.7.0
+    environment:
+      SSH_HOST_KEY: &ssh-host-key tailscale.dokku.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID9RZ9EcErnio30pSnfRNAVCRmfLRDfBQzyHyWE+hPBb
+      TS_CLIENT_ID: TcCoCa9fyF31CNTRL-kxkyQngdb411CNTRL
     steps:
       - checkout
       - add_ssh_keys:
           fingerprints:
             - "$SSH_KEY_FINGERPRINT"
+      - run:
+          name: Connect to tailscale
+          command: .circleci/scripts/connect-tailscale.sh
       - dokku/deploy:
           git-push-flags: --force
-          git-remote-url: ssh://dokku@new.dokku.com:22/ci-orb-test
+          git-remote-url: ssh://dokku@tailscale.dokku.com:22/ci-orb-test
+          ssh-host-key: *ssh-host-key
 
 workflows:
   test-deploy:
