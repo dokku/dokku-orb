@@ -1,9 +1,17 @@
 #!/bin/sh
-# Runs before each test deploy. Review apps are clones of ci-orb-test and start
-# with its domain, so turn off their proxy to keep them off that domain.
+# Runs before each test deploy. Review apps are clones of ci-orb-test, so give
+# them their own domain and remove the certificate they copy, leaving plain HTTP.
 set -e
 
 if [ "$IS_REVIEW_APP" = "true" ]; then
-  echo "-----> Disabling the proxy for $APP_NAME"
-  ssh "$SSH_REMOTE" -- proxy:disable "$APP_NAME"
+  echo "-----> Setting the domain for $APP_NAME"
+  ssh "$SSH_REMOTE" -- domains:set "$APP_NAME" "$APP_NAME.dokku.com"
+
+  if [ "$(ssh "$SSH_REMOTE" -- certs:report "$APP_NAME" --ssl-enabled)" = "true" ]; then
+    echo "-----> Removing the certificate copied from ci-orb-test"
+    ssh "$SSH_REMOTE" -- certs:remove "$APP_NAME"
+  fi
+
+  echo "-----> Serving $APP_NAME over HTTP only"
+  ssh "$SSH_REMOTE" -- ports:set "$APP_NAME" http:80:5000
 fi

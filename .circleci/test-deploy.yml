@@ -37,6 +37,9 @@ jobs:
           git-push-flags: --force
           git-remote-url: ssh://dokku@tailscale.dokku.com:22/ci-orb-test
           ssh-host-key: *ssh-host-key
+      - run:
+          name: Check the app responds over HTTPS
+          command: .circleci/scripts/check-app.sh https://ci-orb-test.dokku.com/
 
   # Deploys every other branch to its own review app, then destroys it, so
   # pipelines for different pull requests never deploy to the same app.
@@ -50,6 +53,9 @@ jobs:
           git-remote-url: ssh://dokku@tailscale.dokku.com:22/ci-orb-test
           review-app-name: &review-app-name review-ci-orb-test-<< pipeline.number >>
           ssh-host-key: *ssh-host-key
+      - run:
+          name: Check the review app responds over HTTP
+          command: .circleci/scripts/check-app.sh http://review-ci-orb-test-<< pipeline.number >>.dokku.com/
       - dokku/deploy:
           command: review-apps:destroy
           git-remote-url: ssh://dokku@tailscale.dokku.com:22/ci-orb-test
