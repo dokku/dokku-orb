@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs before each test deploy. Review apps are clones of ci-orb-test and start
+# with its domain, so turn off their proxy to keep them off that domain.
+set -e
+
+if [ "$IS_REVIEW_APP" = "true" ]; then
+  echo "-----> Disabling the proxy for $APP_NAME"
+  ssh "$SSH_REMOTE" -- proxy:disable "$APP_NAME"
+fi
