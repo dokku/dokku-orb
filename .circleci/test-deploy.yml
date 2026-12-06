@@ -8,15 +8,16 @@ filters: &filters
   tags:
     only: /.*/
 
-jobs:
-  # Create a job to test the commands of your orbs.
-  # You may want to add additional validation steps to ensure the commands are working as expected.
-  command-tests:
-    docker:
-      - image: dokku/ci-docker-image:0.7.0
-    environment:
-      SSH_HOST_KEY: &ssh-host-key tailscale.dokku.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID9RZ9EcErnio30pSnfRNAVCRmfLRDfBQzyHyWE+hPBb
-      TS_CLIENT_ID: TcCoCa9fyF31CNTRL-kxkyQngdb411CNTRL
+test-job: &test-job
+  docker:
+    - image: dokku/ci-docker-image:0.7.0
+  environment:
+    SSH_HOST_KEY: &ssh-host-key tailscale.dokku.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID9RZ9EcErnio30pSnfRNAVCRmfLRDfBQzyHyWE+hPBb
+    TS_CLIENT_ID: TcCoCa9fyF31CNTRL-kxkyQngdb411CNTRL
+
+commands:
+  connect:
+    description: Check out the repo and connect to the Dokku server over Tailscale
     steps:
       - checkout
       - add_ssh_keys:
@@ -25,17 +26,63 @@ jobs:
       - run:
           name: Connect to tailscale
           command: .circleci/scripts/connect-tailscale.sh
+
+jobs:
+  # Deploys main and release tags to the ci-orb-test app.
+  command-tests:
+    <<: *test-job
+    steps:
+      - connect
       - dokku/deploy:
           git-push-flags: --force
           git-remote-url: ssh://dokku@tailscale.dokku.com:22/ci-orb-test
           ssh-host-key: *ssh-host-key
+      - run:
+          name: Check the app responds over HTTPS
+          command: .circleci/scripts/check-app.sh https://ci-orb-test.dokku.com/
+
+  # Deploys every other branch to its own review app, then destroys it, so
+  # pipelines for different pull requests never deploy to the same app.
+  review-app-tests:
+    <<: *test-job
+    steps:
+      - connect
+      - dokku/deploy:
+          command: review-apps:create
+          git-push-flags: --force
+          git-remote-url: ssh://dokku@tailscale.dokku.com:22/ci-orb-test
+          review-app-name: &review-app-name review-ci-orb-test-<< pipeline.number >>
+          ssh-host-key: *ssh-host-key
+      - run:
+          name: Check the review app responds over HTTP
+          command: .circleci/scripts/check-app.sh http://review-ci-orb-test-<< pipeline.number >>.dokku.com/
+      - dokku/deploy:
+          command: review-apps:destroy
+          git-remote-url: ssh://dokku@tailscale.dokku.com:22/ci-orb-test
+          review-app-name: *review-app-name
+          ssh-host-key: *ssh-host-key
+      - run:
+          name: Destroy the review app after a failure
+          when: on_fail
+          command: |
+            mkdir -p "$HOME/.ssh"
+            echo "$SSH_HOST_KEY" >>"$HOME/.ssh/known_hosts"
+            ssh dokku@tailscale.dokku.com -- --force apps:destroy review-ci-orb-test-<< pipeline.number >> || true
 
 workflows:
   test-deploy:
     jobs:
       # Make sure to include "filters: *filters" in every test job you want to run as part of your deployment.
       - command-tests:
-          filters: *filters
+          filters:
+            branches:
+              only: main
+            tags:
+              only: /.*/
+      - review-app-tests:
+          filters:
+            branches:
+              ignore: main
       - orb-tools/pack:
           filters: *filters
       - orb-tools/publish:
