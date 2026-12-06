@@ -1,0 +1,14 @@
+{
+  "healthchecks": {
+    "web": [
+      {
+        "type": "startup",
+        "name": "web check",
+        "description": "Checking that the app responds with the test app's response",
+        "path": "/",
+        "content": "python/http.server",
+        "attempts": 3
+      }
+    ]
+  }
+}
