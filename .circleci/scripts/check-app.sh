@@ -7,7 +7,7 @@ url="$1"
 expected="python/http.server"
 
 if ! command -v curl >/dev/null; then
-  apk add --no-cache curl >/dev/null
+  apk add --no-cache --upgrade curl libcurl >/dev/null
 fi
 
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
